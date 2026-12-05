@@ -1,0 +1,101 @@
+runner:
+  mode: docker
+  timeout_seconds: 1200
+  setup_network: bridge
+  network: none
+  memory: 4g
+  cpus: 4
+  user: host
+  cache_dir: /home/jonas/Dev/cache
+  extra_args:
+  - --security-opt
+  - label=disable
+  image: maven:3.9-eclipse-temurin-8@sha256:0f402712b7a469189cfea5ec69cdcadcb32b22aaf1ea62777ab925c3d8470175
+sonar:
+  backend: sonar
+  url: http://localhost:9000
+  scanner_url: http://sonarqube:9000
+  token_env: SONAR_TOKEN
+  mode: standard
+  timeout_seconds: 900
+  scanner_command:
+  - docker
+  - run
+  - --rm
+  - --security-opt
+  - label=disable
+  - --user
+  - 1000:1000
+  - --network
+  - mimir-pipeline-network
+  - --env
+  - SONAR_TOKEN
+  - --volume
+  - '{repo}:/usr/src'
+  - sonarsource/sonar-scanner-cli:12.2.0.4256_8.1.0@sha256:a3f4215076706c95a17a68c19322ee916e40a3acd081a8c1a1e839e0194afa57
+  properties:
+    sonar.sourceEncoding: UTF-8
+    sonar.scm.disabled: 'true'
+    sonar.sources: src/main/java
+    sonar.tests: src/test/java
+    sonar.java.binaries: target/classes
+    sonar.java.test.binaries: target/test-classes
+    sonar.java.libraries: target/sonar-libraries/*.jar
+    sonar.java.test.libraries: target/sonar-libraries/*.jar
+    sonar.java.source: '8'
+llm:
+  provider: claude_cli
+  model: claude-sonnet-5-5
+  cli_command:
+  - claude
+  max_calls: 12
+  max_classify_calls: 60
+  retries: 1
+  timeout_seconds: 600
+  max_output_tokens: 8192
+  max_context_chars: 40000
+  max_pause_seconds: 86400
+  pause_step_seconds: 600
+experiment:
+  max_iterations: 3
+  max_attempts: 8
+  max_attempts_per_issue: 2
+  max_seconds: 172800
+  max_patch_chars: 20000
+  max_files_per_patch: 3
+  repetitions: 1
+  seed: 20261206
+  reject_new_issues: true
+  first_repetition: 1
+project:
+  name: pagehelper
+  repo: /home/jonas/Dev/corpus2/pagehelper-org__Mybatis-PageHelper
+  ref: 319fc366e2d930bcb048a5c71967b34a2788a79e
+  language: java
+  source_globs:
+  - src/main/java/**/*.java
+  allowed_edit_globs:
+  - src/main/java/**/*.java
+  context_files:
+  - pom.xml
+  setup_commands:
+  - - mvn
+    - -B
+    - -Dmaven.repo.local=/cache/m2
+    - -q
+    - dependency:copy-dependencies
+    - -DoutputDirectory=target/sonar-libraries
+  build_commands:
+  - - mvn
+    - -B
+    - -Dmaven.repo.local=/cache/m2
+    - -o
+    - -q
+    - test-compile
+  test_commands:
+  - - mvn
+    - -B
+    - -Dmaven.repo.local=/cache/m2
+    - -o
+    - test
+output_dir: /home/jonas/Dev/Mimir-Pipeline/artifacts/coleta

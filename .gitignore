@@ -10,3 +10,5 @@ dist/
 *.egg-info/
 .coverage
 htmlcov/
+corpus/busca/trees/
+corpus/triagem/logs/

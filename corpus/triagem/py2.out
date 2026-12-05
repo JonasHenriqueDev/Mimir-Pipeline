@@ -1,0 +1,2 @@
+Z4nzu/hackingtool	c3a858990f1f772e5c59f10c51f1a7aeb888ef23	python:3.12-slim	setup_rc=0	test_rc=0	setup_s=25	test_s=21
+usestrix/strix	8215c77901eb6db6aa31aa719483460b0b9cf8a4	python:3.12-slim	setup_rc=0	test_rc=1	setup_s=65	test_s=317

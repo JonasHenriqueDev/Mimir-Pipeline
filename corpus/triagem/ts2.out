@@ -1,0 +1,2 @@
+ChromeDevTools/chrome-devtools-mcp	dff6128a7aca57ad2b8655285adeacd00a1b4d5f	node:22-bookworm	setup_rc=1	test_rc=NA	setup_s=22	test_s=0
+browser-use/browser-use	f109c3840bbbc707277928d5ffc0b3d3626f261b	python:3.12-slim	setup_rc=0	test_rc=1	setup_s=46	test_s=115

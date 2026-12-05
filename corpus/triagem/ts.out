@@ -1,0 +1,6 @@
+ChatGPTNextWeb/NextChat	1d3dc331512929a4b1d3e82354e72acce33b5c7a	node:20-bookworm	setup_rc=0	test_rc=0	setup_s=151	test_s=20
+Fission-AI/OpenSpec	7413e4142d8e1639f03dd718f654b771cc2b874d	node:22-bookworm	setup_rc=0	test_rc=0	setup_s=74	test_s=317
+pmndrs/zustand	e76346b36c1e29e4de747996748fda3b22cda6d9	node:22-bookworm	setup_rc=0	test_rc=0	setup_s=29	test_s=10
+slab/quill	539cbffd0a13b18e9c65eb84dd35e6596e403158	node:22-bookworm	setup_rc=0	test_rc=1	setup_s=32	test_s=2
+react-hook-form/react-hook-form	826676bd24c06ca490a5e748103beed7c156b73b	node:22-bookworm	setup_rc=0	test_rc=0	setup_s=16	test_s=18
+hexojs/hexo	36e6a73058cef7502291a69171f052b83eae42dd	node:22-bookworm	setup_rc=0	test_rc=0	setup_s=28	test_s=39

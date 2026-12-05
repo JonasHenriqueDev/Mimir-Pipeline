@@ -1,0 +1,6 @@
+justauth/JustAuth	694bbf1b010d93404e3bfb4824d90e9ddfaebebb	maven:3.9-eclipse-temurin-8	setup_rc=0	test_rc=0	setup_s=13	test_s=13
+brettwooldridge/HikariCP	a4d93f4f85517f90e632b795486d7102e933d7ff	maven:3.9-eclipse-temurin-11	setup_rc=0	test_rc=1	setup_s=318	test_s=293
+pagehelper-org/Mybatis-PageHelper	319fc366e2d930bcb048a5c71967b34a2788a79e	maven:3.9-eclipse-temurin-8	setup_rc=0	test_rc=0	setup_s=15	test_s=11
+jhy/jsoup	d90d57521d931db7bf7ee464a4c0a1a9293db088	maven:3.9-eclipse-temurin-11	setup_rc=0	test_rc=0	setup_s=34	test_s=20
+TooTallNate/Java-WebSocket	33b8cd999dfcb6179cb98c726a37062751f85072	maven:3.9-eclipse-temurin-8	setup_rc=1	test_rc=NA	setup_s=3	test_s=0
+spring-projects/spring-petclinic	1a87d2987d2cb7bd4247859db286b068cad1c40c	maven:3.9-eclipse-temurin-17	setup_rc=0	test_rc=0	setup_s=46	test_s=39

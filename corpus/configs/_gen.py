@@ -1,6 +1,9 @@
 """Gera as configurações dos projetos do corpus a partir de parâmetros comuns fixados."""
-import sys, yaml, copy
+import sys
+import copy
 from pathlib import Path
+
+import yaml
 
 COMMON = {
     "runner": {"mode": "docker", "timeout_seconds": 1200, "setup_network": "bridge",
@@ -28,14 +31,102 @@ def write(name, project, image, sonar_props, out_dir, reps=2, pilot=False):
     cfg["sonar"]["properties"] = {"sonar.sourceEncoding": "UTF-8", "sonar.scm.disabled": "true", **sonar_props}
     cfg["experiment"]["repetitions"] = reps
     cfg["output_dir"] = out_dir
-    Path(f"{name}.yaml").write_text(yaml.safe_dump(cfg, sort_keys=False, allow_unicode=True))
+    if pilot or reps == 1:
+        Path(f"{name}.yaml").write_text(yaml.safe_dump(cfg, sort_keys=False, allow_unicode=True))
+        return
+    # Uma repetição por experimento, para concluir a repetição 1 de todos antes da 2.
+    for rep in range(1, reps + 1):
+        cfg["experiment"]["repetitions"] = 1
+        cfg["experiment"]["first_repetition"] = rep
+        cfg["experiment"]["seed"] = COMMON["experiment"]["seed"] + rep
+        Path(f"{name}-r{rep}.yaml").write_text(
+            yaml.safe_dump(cfg, sort_keys=False, allow_unicode=True))
 
 PY_IMG = "python:3.12-slim@sha256:5b5fe805d367f8f5a359ded6ab2652b7f9a206453ee6ee789c0045ba6ec15016"
-PY_SETUP = lambda extra: [["python", "-m", "venv", "/tmp/venv"],
-                          ["/tmp/venv/bin/pip", "install", "-q", "-e", extra]]
+def PY_SETUP(*packages):
+    return [["python", "-m", "venv", "/tmp/venv"],
+            ["/tmp/venv/bin/pip", "install", "-q", "-e", *packages]]
 PY_TEST = lambda *args: [["/tmp/venv/bin/python", "-m", "pytest", "-q", "-p", "no:cacheprovider", *args]]
 
-if __name__ == "__main__":
+NODE20 = "node:20-bookworm@sha256:8f693eaa7e0a8e71560c9a82b55fd54c2ae920a2ba5d2cde28bac7d1c01c9ba5"
+NODE22 = "node:22-bookworm@sha256:452a97b71465cc1dfb61eddf8e5f3b6f156bab7de21f37d25d8a61eaccc24844"
+TSC = [["node_modules/.bin/tsc", "--noEmit", "-p", "tsconfig.json"]]
+PROTECT_EXTRA = ["**/__tests__/**", "**/__typetest__/**"]
+OUT = "/home/jonas/Dev/Mimir-Pipeline/artifacts/coleta"
+C2 = "/home/jonas/Dev/corpus2/"
+
+
+def ts(name, repo, ref, src, edit, setup, test, tests_props, image=NODE22, build=TSC):
+    from mimir_pipeline.config import ProjectConfig
+    protected = ProjectConfig.model_fields["protected_globs"].default_factory() + PROTECT_EXTRA
+    write(name, {"name": name, "repo": C2 + repo, "ref": ref, "language": "typescript",
+                 "source_globs": edit, "allowed_edit_globs": edit, "protected_globs": protected,
+                 "context_files": ["package.json", "tsconfig.json"],
+                 "setup_commands": setup, "build_commands": build, "test_commands": test},
+          image, {"sonar.sources": src, "sonar.exclusions": "**/node_modules/**", **tests_props}, OUT)
+
+
+def py(name, repo, ref, src, setup, tests="tests"):
+    write(name, {"name": name, "repo": C2 + repo, "ref": ref, "language": "python",
+                 "source_globs": [f"{src}/**/*.py"], "allowed_edit_globs": [f"{src}/**/*.py"],
+                 "context_files": ["pyproject.toml"], "setup_commands": setup,
+                 "build_commands": [["/tmp/venv/bin/python", "-m", "compileall", "-q", src]],
+                 "test_commands": PY_TEST()},
+          PY_IMG, {"sonar.sources": src, "sonar.tests": tests, "sonar.python.version": "3.12"}, OUT)
+
+
+MVN8 = "maven:3.9-eclipse-temurin-8@sha256:0f402712b7a469189cfea5ec69cdcadcb32b22aaf1ea62777ab925c3d8470175"
+MVN11 = "maven:3.9-eclipse-temurin-11@sha256:7bb84a451705605a47d24eb844d4d9ab03e33e131a507db76aafe25db3907f64"
+MVN = ["mvn", "-B", "-Dmaven.repo.local=/cache/m2"]
+
+
+def java(name, repo, ref, image, source_level):
+    write(name, {"name": name, "repo": C2 + repo, "ref": ref, "language": "java",
+                 "source_globs": ["src/main/java/**/*.java"],
+                 "allowed_edit_globs": ["src/main/java/**/*.java"],
+                 "context_files": ["pom.xml"],
+                 "setup_commands": [[*MVN, "-q", "dependency:copy-dependencies",
+                                     "-DoutputDirectory=target/sonar-libraries"]],
+                 "build_commands": [[*MVN, "-o", "-q", "test-compile"]],
+                 "test_commands": [[*MVN, "-o", "test"]]},
+          image, {"sonar.sources": "src/main/java", "sonar.tests": "src/test/java",
+                  "sonar.java.binaries": "target/classes",
+                  "sonar.java.test.binaries": "target/test-classes",
+                  "sonar.java.libraries": "target/sonar-libraries/*.jar",
+                  "sonar.java.test.libraries": "target/sonar-libraries/*.jar",
+                  "sonar.java.source": source_level}, OUT)
+
+
+def main_corpus():
+    java("justauth", "justauth__JustAuth", "694bbf1b010d93404e3bfb4824d90e9ddfaebebb", MVN8, "8")
+    java("pagehelper", "pagehelper-org__Mybatis-PageHelper",
+         "319fc366e2d930bcb048a5c71967b34a2788a79e", MVN8, "8")
+    java("jsoup", "jhy__jsoup", "d90d57521d931db7bf7ee464a4c0a1a9293db088", MVN11, "8")
+    PNPM = ["corepack", "pnpm"]
+    ts("nextchat", "ChatGPTNextWeb__NextChat", "1d3dc331512929a4b1d3e82354e72acce33b5c7a", "app",
+       ["app/**/*.ts", "app/**/*.tsx"], [["yarn", "install", "--frozen-lockfile"]],
+       [["yarn", "test:ci"]], {"sonar.tests": "test"}, NODE20)
+    ts("zustand", "pmndrs__zustand", "e76346b36c1e29e4de747996748fda3b22cda6d9", "src",
+       ["src/**/*.ts", "src/**/*.tsx"], [[*PNPM, "install", "--frozen-lockfile"]],
+       [[*PNPM, "exec", "vitest", "run"]], {"sonar.tests": "tests"})
+    tests_glob = "src/**/*.test.ts,src/**/*.test.tsx"
+    ts("lossless-cut", "mifi__lossless-cut", "a30b05393768002f52a14b02fa8da374471c25a0", "src",
+       ["src/**/*.ts", "src/**/*.tsx"], [["corepack", "yarn", "install", "--immutable"]],
+       [["corepack", "yarn", "vitest", "run"]],
+       {"sonar.tests": "src", "sonar.test.inclusions": tests_glob,
+        "sonar.exclusions": "**/node_modules/**," + tests_glob},
+       build=[["corepack", "yarn", "tsc"]])
+    py("agent-reach", "Panniantong__Agent-Reach", "8d9ecc1f5521fe7d223cde782aaa4005695e2671",
+       "agent_reach", PY_SETUP(".[dev]"))
+    py("hackingtool", "Z4nzu__hackingtool", "c3a858990f1f772e5c59f10c51f1a7aeb888ef23",
+       "src/hackingtool", PY_SETUP(".", "pytest"))
+    py("flask", "pallets__flask", "49943b5a94413a530761350f04e896f76e8d620e", "src/flask",
+       PY_SETUP(".", "pytest", "asgiref", "python-dotenv"))
+
+
+if __name__ == "__main__" and len(sys.argv) > 1 and sys.argv[1] == "corpus":
+    main_corpus()
+elif __name__ == "__main__":
     write("piloto-agent-reach", {
         "name": "piloto-agent-reach", "repo": "/home/jonas/Dev/corpus2/Panniantong__Agent-Reach",
         "ref": "8d9ecc1f5521fe7d223cde782aaa4005695e2671", "language": "python",

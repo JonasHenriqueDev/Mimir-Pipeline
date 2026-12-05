@@ -1,0 +1,27 @@
+repo	commit	status	motivo
+AUTOMATIC1111/stable-diffusion-webui		excluído	Exclusão documental: os testes (test/test_txt2img.py, test_img2img.py) exigem o servidor do webui em execução com modelo de difusão e PyTorch; inviável sem GPU e sem rede durante os testes.
+github/spec-kit		excluído	Suíte sem rede com 208 falhas e 123 erros (dependência do executável git no ambiente de teste) e duração de 633 s, acima do limite de 300 s por execução da suíte.
+browser-use/browser-use		excluído	Suíte sem rede com 6 falhas: testes dependem de acesso a api.anthropic.com e de utilitários de processo; testes não executáveis sem rede.
+Panniantong/Agent-Reach	8d9ecc1f5521fe7d223cde782aaa4005695e2671	incluído	Instalação, compilação e 619 testes aprovados sem rede (40 s).
+D4Vinci/Scrapling		excluído	198 erros de coleta: testes exigem os navegadores e dependências opcionais dos fetchers (Playwright/Patchright).
+Z4nzu/hackingtool	c3a858990f1f772e5c59f10c51f1a7aeb888ef23	incluído	Instalação, compilação e 376 testes aprovados sem rede (19 s).
+usestrix/strix		excluído	Suíte sem rede com 47 falhas (dependência de git e de serviços externos) e duração de 310 s, acima do limite de 300 s.
+hiyouga/LlamaFactory		excluído	Exclusão documental: 26 arquivos de teste carregam modelos do Hugging Face (ex.: llamafactory/tiny-random-Llama-3) e exigem PyTorch; testes não executáveis sem rede.
+pallets/flask	49943b5a94413a530761350f04e896f76e8d620e	incluído	Instalação, compilação e 494 testes aprovados sem rede (4 s).
+psf/requests		não necessário	Executado na triagem (4 falhas sem rede, testes de timeout dependem de rede); posição posterior à terceira inclusão de Python.
+ChatGPTNextWeb/NextChat	1d3dc331512929a4b1d3e82354e72acce33b5c7a	incluído	Instalação, verificação de tipos (tsc) e 174 testes aprovados sem rede (20 s).
+Fission-AI/OpenSpec		excluído	Testes aprovados (6.651), porém a suíte levou 317 s, acima do limite de 300 s por execução.
+ChromeDevTools/chrome-devtools-mcp		excluído	Build falhou: depende do submódulo devtools-frontend e de ninja; os testes exigem o navegador Chrome.
+pmndrs/zustand	e76346b36c1e29e4de747996748fda3b22cda6d9	incluído	Instalação, verificação de tipos (tsc) e 289 testes aprovados sem rede (10 s).
+slab/quill		excluído	Sem script de teste na raiz (monorepo); os testes do pacote exigem navegador.
+mifi/lossless-cut	a30b05393768002f52a14b02fa8da374471c25a0	incluído	Instalação, verificação de tipos (tsc --build) e testes Vitest aprovados sem rede.
+Crosstalk-Solutions/project-nomad		excluído	Exclusão documental: o script de teste da raiz apenas encerra com erro ("no test specified"); sem verificações funcionais configuradas.
+react-hook-form/react-hook-form		não necessário	Executado na triagem (2.015 testes aprovados); posição posterior à terceira inclusão de TypeScript.
+hexojs/hexo		não necessário	Executado na triagem (testes aprovados); posição posterior à terceira inclusão de TypeScript.
+brettwooldridge/HikariCP		excluído	Suíte sem rede com erros: PostgresTest exige Docker/Testcontainers no ambiente de teste; duração de 293 s.
+justauth/JustAuth	694bbf1b010d93404e3bfb4824d90e9ddfaebebb	incluído	Compilação e 52 testes aprovados sem rede (13 s).
+cryptomator/cryptomator		excluído	A suíte não terminou dentro do limite de 20 min na instalação (execução interrompida após travar).
+pagehelper-org/Mybatis-PageHelper	319fc366e2d930bcb048a5c71967b34a2788a79e	incluído	Compilação e testes aprovados sem rede (11 s).
+jhy/jsoup	d90d57521d931db7bf7ee464a4c0a1a9293db088	incluído	Compilação e testes aprovados sem rede (20 s).
+TooTallNate/Java-WebSocket		não necessário	Posição posterior à terceira inclusão de Java (falha de compilação com JDK 8: flag --release).
+spring-projects/spring-petclinic		não necessário	Executado na triagem (testes aprovados); posição posterior à terceira inclusão de Java.

@@ -1,0 +1,114 @@
+runner:
+  mode: docker
+  timeout_seconds: 1200
+  setup_network: bridge
+  network: none
+  memory: 4g
+  cpus: 4
+  user: host
+  cache_dir: /home/jonas/Dev/cache
+  extra_args:
+  - --security-opt
+  - label=disable
+  image: node:22-bookworm@sha256:452a97b71465cc1dfb61eddf8e5f3b6f156bab7de21f37d25d8a61eaccc24844
+sonar:
+  backend: sonar
+  url: http://localhost:9000
+  scanner_url: http://sonarqube:9000
+  token_env: SONAR_TOKEN
+  mode: standard
+  timeout_seconds: 900
+  scanner_command:
+  - docker
+  - run
+  - --rm
+  - --security-opt
+  - label=disable
+  - --user
+  - 1000:1000
+  - --network
+  - mimir-pipeline-network
+  - --env
+  - SONAR_TOKEN
+  - --volume
+  - '{repo}:/usr/src'
+  - sonarsource/sonar-scanner-cli:12.2.0.4256_8.1.0@sha256:a3f4215076706c95a17a68c19322ee916e40a3acd081a8c1a1e839e0194afa57
+  properties:
+    sonar.sourceEncoding: UTF-8
+    sonar.scm.disabled: 'true'
+    sonar.sources: src
+    sonar.exclusions: '**/node_modules/**'
+    sonar.tests: tests
+llm:
+  provider: claude_cli
+  model: claude-sonnet-5-5
+  cli_command:
+  - claude
+  max_calls: 12
+  max_classify_calls: 60
+  retries: 1
+  timeout_seconds: 600
+  max_output_tokens: 8192
+  max_context_chars: 40000
+  max_pause_seconds: 86400
+  pause_step_seconds: 600
+experiment:
+  max_iterations: 3
+  max_attempts: 8
+  max_attempts_per_issue: 2
+  max_seconds: 172800
+  max_patch_chars: 20000
+  max_files_per_patch: 3
+  repetitions: 1
+  seed: 20261206
+  reject_new_issues: true
+  first_repetition: 1
+project:
+  name: zustand
+  repo: /home/jonas/Dev/corpus2/pmndrs__zustand
+  ref: e76346b36c1e29e4de747996748fda3b22cda6d9
+  language: typescript
+  source_globs: &id001
+  - src/**/*.ts
+  - src/**/*.tsx
+  allowed_edit_globs: *id001
+  protected_globs:
+  - tests/**
+  - test/**
+  - '**/test/**'
+  - '**/tests/**'
+  - '**/test_*.py'
+  - '**/*Test.java'
+  - '**/*.test.*'
+  - '**/*.spec.*'
+  - .git/**
+  - .github/**
+  - '**/.env*'
+  - '**/package*.json'
+  - '**/*lock*'
+  - '**/pom.xml'
+  - '**/build.gradle*'
+  - '**/pyproject.toml'
+  - '**/sonar-project.properties'
+  - '**/__tests__/**'
+  - '**/__typetest__/**'
+  context_files:
+  - package.json
+  - tsconfig.json
+  setup_commands:
+  - - corepack
+    - pnpm
+    - install
+    - --frozen-lockfile
+  build_commands:
+  - - node_modules/.bin/tsc
+    - --noEmit
+    - -p
+    - tsconfig.json
+  test_commands:
+  - - corepack
+    - pnpm
+    - exec
+    - vitest
+    - run
+output_dir: /home/jonas/Dev/Mimir-Pipeline/artifacts/coleta
