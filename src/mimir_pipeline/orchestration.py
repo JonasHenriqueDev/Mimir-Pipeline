@@ -33,8 +33,8 @@ def fingerprint(snapshot: Snapshot) -> Counter:
 def acceptance_reason(
     before: Snapshot, after: Snapshot, target: Issue, reject_new: bool
 ) -> str | None:
-    if any(issue.key == target.key for issue in after.issues):
-        return "Apontamento alvo permanece na reanálise"
+    # A chave do servidor não é usada aqui: o SonarQube pode reaproveitá-la para outro
+    # apontamento da mesma linha. A decisão usa a identidade rastreada.
     if fingerprint(after)[target.identity] >= fingerprint(before)[target.identity]:
         return "A quantidade de apontamentos com a identidade do alvo não diminuiu"
     if reject_new and fingerprint(after) - fingerprint(before):
@@ -339,9 +339,14 @@ def run_condition(
         if time.monotonic() < deadline:
             final_snapshot = scan(current_repo, run_dir / "final" / "sonar")
             if fingerprint(final_snapshot) != fingerprint(current):
-                raise RunnerError(
-                    "Reanálise final diverge da última versão aceita; verificar determinismo do scanner"
-                )
+                # Registrada e preservada para análise; a medição final é a reanálise final.
+                gone = fingerprint(current) - fingerprint(final_snapshot)
+                extra = fingerprint(final_snapshot) - fingerprint(current)
+                final_snapshot.metadata["divergence_from_last_accepted"] = {
+                    "missing": sum(gone.values()),
+                    "additional": sum(extra.values()),
+                }
+                event(run_dir, "final_divergence", missing=list(gone), additional=list(extra))
             result.final = final_snapshot
         else:
             result.stop_reason = "max_seconds"

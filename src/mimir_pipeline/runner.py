@@ -205,6 +205,10 @@ class Runner:
                 "PIP_CACHE_DIR=/cache/pip",
                 "-e",
                 "YARN_CACHE_FOLDER=/cache/yarn",
+                "-e",
+                "COREPACK_HOME=/cache/corepack",
+                "-e",
+                "COREPACK_ENABLE_DOWNLOAD_PROMPT=0",
             ]
         return args
 

@@ -80,3 +80,25 @@ def test_rekeyed_unchanged_issue_keeps_identity_after_line_shift():
     assert rekeyed.issues[0].tracking_id == base.issues[0].tracking_id
     both = tracker.register(Snapshot(issues=[issue("k2", 12), issue("k3", 20)]))
     assert both.issues[1].tracking_id.startswith("new:")
+
+
+def test_reused_server_key_for_other_literal_on_same_line_is_not_trusted():
+    tracker = IssueTracker()
+    base = tracker.register(
+        Snapshot(issues=[issue("k1", 5, message='literal "a" 4 times'),
+                         issue("k2", 5, message='literal "b" 3 times')])
+    )
+    ids = {i.message: i.identity for i in base.issues}
+    # O servidor troca as chaves entre os dois apontamentos da linha.
+    after = tracker.register(
+        Snapshot(issues=[issue("k2", 5, message='literal "a" 4 times'),
+                         issue("k9", 5, message='literal "b" 3 times')])
+    )
+    assert {i.message: i.identity for i in after.issues} == ids
+
+
+def test_count_in_message_does_not_create_new_identity():
+    tracker = IssueTracker()
+    base = tracker.register(Snapshot(issues=[issue("k1", 5, message='literal "a" 4 times')]))
+    after = tracker.register(Snapshot(issues=[issue("k7", 6, message='literal "a" 3 times')]))
+    assert after.issues[0].identity == base.issues[0].identity

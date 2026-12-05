@@ -2,62 +2,94 @@
 
 import hashlib
 import json
+import re
 from collections import Counter
 
-from .models import Snapshot
+from .models import Issue, Snapshot
+
+
+def normalized_message(message: str) -> str:
+    """Contagens embutidas na mensagem (ex.: "duplicado 4 vezes") variam com outras edições."""
+    return re.sub(r"\d+", "#", message)
 
 
 class IssueTracker:
-    """Use Sonar's stable key within a run; baseline positions pair independent arms.
+    """Identidade de cada ocorrência ao longo de uma execução.
 
-    New server keys are conservatively considered new diagnostics. A scanner that
-    rekeys unchanged findings may therefore reject a candidate rather than credit
-    a spurious repair. The raw key and current source location remain available.
+    O piloto mostrou que as chaves do SonarQube não são estáveis quando várias análises são
+    enviadas ao mesmo projeto (tentativas rejeitadas incluídas): apontamentos inalterados
+    reaparecem com chave nova e uma chave antiga pode ser reaproveitada para outro apontamento
+    da mesma linha. Por isso a chave só é aceita quando regra, arquivo e mensagem normalizada
+    coincidem com a identidade registrada. Sem chave válida, procura-se uma identidade ausente
+    do snapshot com a mesma regra, arquivo e mensagem normalizada (primeiro com o mesmo trecho
+    de código, depois a de linha mais próxima). Sem correspondência, o apontamento é novo.
+    Reaproveitar uma identidade nunca credita uma correção: o alvo continua contado.
     """
 
     def __init__(self):
-        self.identities: dict[str, tuple[str, str, str]] = {}
-        # Assinatura sem a linha (que se desloca com edições) -> identidades já vistas.
-        self.by_signature: dict[tuple, list[str]] = {}
+        self.identities: dict[str, str] = {}  # chave do servidor -> identidade
+        self.info: dict[str, dict] = {}  # identidade -> regra, arquivo, mensagem, trecho, linha
         self.baseline_registered = False
         self.sequence = 0
 
+    def _compatible(self, identity: str, issue: Issue) -> bool:
+        info = self.info[identity]
+        return (info["rule"], info["path"], info["message"]) == (
+            issue.rule,
+            issue.path,
+            normalized_message(issue.message),
+        )
+
+    def _remember(self, identity: str, issue: Issue) -> None:
+        issue.tracking_id = identity
+        self.identities[issue.key] = identity
+        self.info[identity] = {
+            "rule": issue.rule,
+            "path": issue.path,
+            "message": normalized_message(issue.message),
+            "anchor": issue.anchor,
+            "line": issue.line,
+        }
+
     def register(self, snapshot: Snapshot) -> Snapshot:
-        occurrences: Counter = Counter()
-        assigned: set[str] = set()
         keys = [issue.key for issue in snapshot.issues]
         if len(keys) != len(set(keys)):
             raise ValueError("Snapshot contém chaves de apontamento duplicadas")
-        for issue in sorted(
+        ordered = sorted(
             snapshot.issues,
             key=lambda item: (item.rule, item.path, item.line, item.message, item.anchor, item.key),
-        ):
-            known = self.identities.get(issue.key)
-            if known is not None:
-                identity, rule, path = known
-                if issue.rule != rule or issue.path != path:
-                    raise ValueError("O scanner reutilizou uma chave para outra regra ou arquivo")
-                issue.tracking_id = identity
+        )
+        assigned: set[str] = set()
+        pending: list[Issue] = []
+        for issue in ordered:
+            identity = self.identities.get(issue.key)
+            if identity is not None and identity not in assigned and self._compatible(identity, issue):
+                self._remember(identity, issue)
                 assigned.add(identity)
-        for issue in sorted(
-            snapshot.issues,
-            key=lambda item: (item.rule, item.path, item.line, item.message, item.anchor, item.key),
-        ):
-            if issue.key in self.identities:
-                continue
-            # O SonarQube pode atribuir chave nova a um apontamento inalterado que reaparece
-            # (por exemplo, após a análise de uma tentativa rejeitada no mesmo projeto).
-            # Reaproveita a identidade de mesma regra, arquivo, mensagem e trecho de código,
-            # ausente do snapshot atual; sem correspondência, o apontamento é tratado como novo.
-            loose = (issue.rule, issue.path, issue.message, issue.anchor)
-            reuse = next(
-                (i for i in self.by_signature.get(loose, []) if i not in assigned), None
-            )
-            if reuse is not None:
-                issue.tracking_id = reuse
-                assigned.add(reuse)
-                self.identities[issue.key] = (reuse, issue.rule, issue.path)
-                continue
+            else:
+                pending.append(issue)
+        unmatched: list[Issue] = []
+        for exact_anchor in (True, False):
+            unmatched = []
+            for issue in pending:
+                candidates = [
+                    identity
+                    for identity, info in self.info.items()
+                    if identity not in assigned
+                    and self._compatible(identity, issue)
+                    and (not exact_anchor or info["anchor"] == issue.anchor)
+                ]
+                if candidates:
+                    identity = min(
+                        candidates, key=lambda i: (abs(self.info[i]["line"] - issue.line), i)
+                    )
+                    self._remember(identity, issue)
+                    assigned.add(identity)
+                else:
+                    unmatched.append(issue)
+            pending = unmatched
+        occurrences: Counter = Counter()
+        for issue in pending:
             signature = (issue.rule, issue.path, issue.line, issue.message, issue.anchor)
             occurrence = occurrences[signature]
             occurrences[signature] += 1
@@ -68,9 +100,7 @@ class IssueTracker:
             else:
                 self.sequence += 1
                 identity = f"new:{self.sequence}:{digest}"
-            issue.tracking_id = identity
+            self._remember(identity, issue)
             assigned.add(identity)
-            self.identities[issue.key] = (identity, issue.rule, issue.path)
-            self.by_signature.setdefault(loose, []).append(identity)
         self.baseline_registered = True
         return snapshot
