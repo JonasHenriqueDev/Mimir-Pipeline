@@ -111,6 +111,58 @@ def labels_export(
         _fail(exc)
 
 
+@app.command("consolidate")
+def consolidate_cmd(
+    experiment_dirs: Annotated[list[Path], typer.Argument(exists=True, file_okay=False)],
+    output: Annotated[Path, typer.Option(help="Pasta das tabelas consolidadas.")],
+):
+    """Consolide execuções de vários projetos em tabelas pareadas (B − A)."""
+    from .study import consolidate
+
+    summary = consolidate(experiment_dirs, output)
+    console.print(f"{summary['pairs']} pares, {summary['projects']} projetos -> {output}")
+
+
+@app.command("sample-labels")
+def sample_labels_cmd(
+    experiment_dirs: Annotated[list[Path], typer.Argument(exists=True, file_okay=False)],
+    output: Annotated[Path, typer.Option(help="Planilha cega para classificação manual.")],
+    key: Annotated[Path, typer.Option(help="Chave com a decisão do filtro (não abrir antes).")],
+    per_group: Annotated[int, typer.Option()] = 5,
+    seed: Annotated[int, typer.Option()] = 2026,
+):
+    """Sorteie apontamentos mantidos e descartados pelo filtro para classificação manual."""
+    from .study import sample_labels
+
+    console.print(f"{sample_labels(experiment_dirs, output, key, per_group, seed)} itens")
+
+
+@app.command("sample-inspection")
+def sample_inspection_cmd(
+    experiment_dirs: Annotated[list[Path], typer.Argument(exists=True, file_okay=False)],
+    output: Annotated[Path, typer.Option(help="Ficha de inspeção das correções.")],
+    per_run: Annotated[int, typer.Option()] = 3,
+    seed: Annotated[int, typer.Option()] = 2026,
+):
+    """Sorteie propostas por projeto, condição e regra para inspeção técnica."""
+    from .study import sample_inspection
+
+    console.print(f"{sample_inspection(experiment_dirs, output, per_run, seed)} itens")
+
+
+@app.command("sample-evaluate")
+def sample_evaluate_cmd(
+    labels: Annotated[Path, typer.Option(exists=True, dir_okay=False)],
+    key: Annotated[Path, typer.Option(exists=True, dir_okay=False)],
+):
+    """Calcule precisão e revocação do filtro na amostra rotulada (ponderada por estrato)."""
+    import json as _json
+
+    from .study import evaluate_sample
+
+    console.print(_json.dumps(evaluate_sample(labels, key), ensure_ascii=False, indent=2), markup=False)
+
+
 @app.command("labels-evaluate")
 def labels_evaluate(
     experiment_dir: Annotated[Path, typer.Argument(exists=True, file_okay=False)],

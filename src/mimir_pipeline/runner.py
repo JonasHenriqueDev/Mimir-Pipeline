@@ -161,6 +161,7 @@ class Runner:
                 f"type=bind,source={self.repo},target=/workspace",
                 "--mount",
                 f"type=bind,source={common},target=/git,readonly",
+                *self._optional_args(),
                 "--workdir",
                 "/workspace",
                 "-e",
@@ -184,6 +185,28 @@ class Runner:
                 self.close()
                 raise
         return self
+
+    def _optional_args(self) -> list[str]:
+        args = list(self.config.extra_args)
+        if self.config.user:
+            user = self.config.user
+            if user == "host":
+                user = f"{os.getuid()}:{os.getgid()}"
+            args += ["--user", user, "-e", "HOME=/tmp/home"]
+        if self.config.cache_dir:
+            cache = Path(self.config.cache_dir).resolve()
+            cache.mkdir(parents=True, exist_ok=True)
+            args += [
+                "--mount",
+                f"type=bind,source={cache},target=/cache",
+                "-e",
+                "npm_config_cache=/cache/npm",
+                "-e",
+                "PIP_CACHE_DIR=/cache/pip",
+                "-e",
+                "YARN_CACHE_FOLDER=/cache/yarn",
+            ]
+        return args
 
     def finish_setup(self) -> None:
         if self.ready:

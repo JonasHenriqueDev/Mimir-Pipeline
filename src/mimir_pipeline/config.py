@@ -51,6 +51,12 @@ class RunnerConfig(Model):
     setup_network: str = "bridge"
     memory: str = "2g"
     cpus: float = Field(default=2, gt=0)
+    # "host" executa como o UID/GID do usuário local (necessário com --cap-drop=ALL em Linux,
+    # para escrever na worktree montada); None mantém o usuário da imagem.
+    user: str | None = None
+    # Cache de dependências compartilhado entre contêineres (montado em /cache).
+    cache_dir: str | None = None
+    extra_args: list[str] = Field(default_factory=list)
 
 
 class SonarConfig(Model):
