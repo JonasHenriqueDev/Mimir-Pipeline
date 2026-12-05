@@ -474,3 +474,78 @@ def test_classification_budget_is_separate_from_fix_budget(tmp_path, target, con
     with pytest.raises(BudgetExceeded):
         llm.propose(target, context)
     assert llm.usage["calls_by_action"] == {"classify": 2, "propose": 1}
+
+
+class _Proc:
+    def __init__(self, stdout, returncode=0, stderr=""):
+        self.stdout, self.returncode, self.stderr = stdout, returncode, stderr
+
+
+def _cli_ok(structured):
+    return json.dumps(
+        {
+            "is_error": False,
+            "structured_output": structured,
+            "usage": {"input_tokens": 3, "output_tokens": 7, "cache_read_input_tokens": 10},
+            "total_cost_usd": 0.01,
+            "modelUsage": {"claude-test": {}},
+        }
+    )
+
+
+def test_claude_cli_validates_contract_and_records_usage(tmp_path, target, context):
+    from mimir_pipeline.llm import ClaudeCLILLM
+
+    seen = []
+
+    def fake(command, **kwargs):
+        seen.append((command, kwargs))
+        return _Proc(_cli_ok({"label": "pertinent", "rationale": "ok", "evidence": ["l2"]}))
+
+    llm = ClaudeCLILLM(LLMConfig(provider="claude_cli", model="sonnet"), tmp_path, runner=fake)
+    assert llm.classify(target, context).label == "pertinent"
+    command, kwargs = seen[0]
+    assert command[command.index("--tools") + 1] == ""
+    assert "--strict-mcp-config" in command
+    assert json.loads(kwargs["input"])["issue"]["rule"] == "python:S1481"
+    assert llm.usage["total_tokens"] == 20
+    assert llm.usage["served_models"] == {"claude-test": 1}
+    llm.close()
+
+
+def test_claude_cli_pauses_on_usage_limit_without_consuming_budget(
+    tmp_path, target, context, monkeypatch
+):
+    from mimir_pipeline import llm as module
+
+    monkeypatch.setattr(module.time, "sleep", lambda _: None)
+    replies = [
+        _Proc(json.dumps({"is_error": True, "result": "Claude usage limit reached"}), 1),
+        _Proc(_cli_ok({"label": "inconclusive", "rationale": "x", "evidence": []})),
+    ]
+    llm = module.ClaudeCLILLM(
+        LLMConfig(provider="claude_cli", model="sonnet", max_classify_calls=1, retries=0),
+        tmp_path,
+        runner=lambda *a, **k: replies.pop(0),
+    )
+    assert llm.classify(target, context).label == "inconclusive"
+    assert llm.usage["paused_seconds"] == 600
+    assert llm.usage["calls_by_action"] == {"classify": 1}
+
+
+def test_claude_cli_rejects_invented_old_text(tmp_path, target, context):
+    from mimir_pipeline.llm import ClaudeCLILLM
+
+    proposal = {
+        "edits": [{"path": "module.py", "old_text": "nao existe", "new_text": ""}],
+        "explanation": "e",
+        "expected_effect": "e",
+        "risks": [],
+    }
+    llm = ClaudeCLILLM(
+        LLMConfig(provider="claude_cli", model="sonnet", retries=0),
+        tmp_path,
+        runner=lambda *a, **k: _Proc(_cli_ok(proposal)),
+    )
+    with pytest.raises(LLMError):
+        llm.propose(target, context)

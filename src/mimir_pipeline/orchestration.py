@@ -12,7 +12,7 @@ from typing import Callable
 
 from .config import PipelineConfig
 from .context import build_context
-from .llm import BudgetExceeded, LLMDeadlineExceeded, LLMError, make_llm
+from .llm import BudgetExceeded, LLMContractError, LLMDeadlineExceeded, LLMError, make_llm
 from .models import Attempt, Issue, RunResult, Snapshot
 from .patching import PatchError, apply_proposal, matches, safe_path
 from .runner import Runner, RunnerError
@@ -304,6 +304,10 @@ def run_condition(
                     attempt.status, attempt.reason = "llm_error", str(exc)
                     result.stop_reason, stop = "llm_budget", True
                     break
+                except LLMContractError as exc:
+                    # Resposta fora do contrato: tentativa registrada e não aplicada; a execução
+                    # prossegue, como ocorre com propostas reprovadas na validação.
+                    attempt.status, attempt.reason = "llm_error", str(exc)
                 except LLMError as exc:
                     attempt.status, attempt.reason = "llm_error", str(exc)
                     raise

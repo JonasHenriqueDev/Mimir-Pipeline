@@ -57,6 +57,10 @@ def _check_call_budget(config: LLMConfig, used: dict[str, int], action: str) -> 
         raise BudgetExceeded("Limite de chamadas LLM de correção atingido (inclui retentativas).")
 
 
+class LLMContractError(LLMError):
+    """Resposta recebida, mas fora do contrato (JSON ou trecho inexistente): tentativa inválida."""
+
+
 class BudgetExceeded(LLMError):
     """Configured call count, time or conservative estimated cost was exhausted."""
 
@@ -81,9 +85,11 @@ def _validate_patch_context(proposal: PatchProposal, context: dict) -> None:
     for edit in proposal.edits:
         source = files.get(edit.path)
         if not isinstance(source, str):
-            raise LLMError(f"Proposta altera arquivo ausente do contexto: {edit.path}")
+            raise LLMContractError(f"Proposta altera arquivo ausente do contexto: {edit.path}")
         if not edit.old_text or source.count(edit.old_text) != 1:
-            raise LLMError(f"Trecho da proposta não corresponde uma vez ao contexto: {edit.path}")
+            raise LLMContractError(
+                f"Trecho da proposta não corresponde uma vez ao contexto: {edit.path}"
+            )
 
 
 class StructuredLLM:
@@ -310,7 +316,7 @@ class StructuredLLM:
                 try:
                     result = contract.model_validate_json(text)
                 except (ValidationError, ValueError) as exc:
-                    raise LLMError(
+                    raise LLMContractError(
                         "Saída LLM viola o contrato JSON; proposta não aplicada."
                     ) from exc
                 if isinstance(result, PatchProposal):
@@ -474,9 +480,216 @@ class MockLLM:
         pass
 
 
-def make_llm(config: LLMConfig, artifact_dir: Path) -> StructuredLLM | MockLLM:
-    return (
-        MockLLM(config, artifact_dir)
-        if config.provider == "mock"
-        else StructuredLLM(config, artifact_dir)
-    )
+_LIMIT_MARKERS = (
+    "usage limit",
+    "rate limit",
+    "rate_limit",
+    "limit reached",
+    "overloaded",
+    "429",
+    "529",
+    "hit your limit",
+    "resets",
+)
+
+
+class ClaudeCLILLM:
+    """Claude Code em modo `-p`, sem ferramentas, MCP nem configurações locais.
+
+    O modelo recebe apenas o prompt de sistema versionado e o JSON do apontamento/contexto,
+    exatamente como nos provedores HTTP. A saída é validada pelo mesmo contrato Pydantic.
+    Quando o limite de uso da assinatura é atingido, a chamada aguarda e é repetida; o tempo
+    de espera é registrado em `paused_seconds` para ser descontado na análise de duração.
+    """
+
+    def __init__(self, config: LLMConfig, artifact_dir: Path, *, runner=None):
+        import subprocess
+        import tempfile
+
+        self.config = config
+        self.artifact_dir = artifact_dir
+        artifact_dir.mkdir(parents=True, exist_ok=True)
+        self._run = runner or subprocess.run
+        self._cwd = tempfile.mkdtemp(prefix="mimir-claude-")
+        self._calls = 0
+        self._calls_by_action: dict[str, int] = {}
+        self._input = 0
+        self._output = 0
+        self._cache_read = 0
+        self._cache_write = 0
+        self._list_cost = 0.0
+        self._latency = 0.0
+        self._paused = 0.0
+        self._models: dict[str, int] = {}
+        self._unknown_usage_calls = 0
+        self.deadline: float | None = None
+
+    @property
+    def usage(self) -> dict[str, Any]:
+        return {
+            "provider": "claude_cli",
+            "model": self.config.model,
+            "served_models": dict(self._models),
+            "prompt_version": PROMPT_VERSION,
+            "calls": self._calls,
+            "calls_by_action": dict(self._calls_by_action),
+            "input_tokens": self._input + self._cache_read + self._cache_write,
+            "output_tokens": self._output,
+            "total_tokens": self._input + self._cache_read + self._cache_write + self._output,
+            "uncached_input_tokens": self._input,
+            "cache_read_input_tokens": self._cache_read,
+            "cache_creation_input_tokens": self._cache_write,
+            "latency_seconds": self._latency,
+            "paused_seconds": self._paused,
+            "unknown_usage_calls": self._unknown_usage_calls,
+            # Custo de lista informado pelo CLI; a coleta usa assinatura, sem cobrança por token.
+            "cost_usd": None,
+            "list_price_equivalent_usd": self._list_cost,
+            "cost_basis": "subscription_list_price_equivalent",
+            "simulated": False,
+        }
+
+    def classify(self, issue: Issue, context: dict) -> Classification:
+        return self._request("classify", issue, context, Classification, _CLASSIFY_PROMPT)
+
+    def propose(self, issue: Issue, context: dict) -> PatchProposal:
+        return self._request("propose", issue, context, PatchProposal, _PROPOSE_PROMPT)
+
+    def close(self) -> None:
+        import shutil
+
+        shutil.rmtree(self._cwd, ignore_errors=True)
+
+    def _command(self, prompt: str, schema: dict) -> list[str]:
+        return [
+            *self.config.cli_command,
+            "-p",
+            "--model",
+            self.config.model,
+            "--output-format",
+            "json",
+            "--tools",
+            "",
+            "--strict-mcp-config",
+            "--setting-sources",
+            "",
+            "--no-session-persistence",
+            "--system-prompt",
+            prompt,
+            "--json-schema",
+            json.dumps(schema, ensure_ascii=False),
+        ]
+
+    def _request(
+        self, action: str, issue: Issue, context: dict, contract: type[T], prompt: str
+    ) -> T:
+        user = json.dumps(
+            {"issue": issue.model_dump(mode="json"), "context": context}, ensure_ascii=False
+        )
+        schema = contract.model_json_schema()
+        command = self._command(prompt, schema)
+        paused_here = 0.0
+        attempt = 0
+        while True:
+            _remaining_seconds(self.deadline)
+            _check_call_budget(self.config, self._calls_by_action, action)
+            self._calls += 1
+            self._calls_by_action[action] = self._calls_by_action.get(action, 0) + 1
+            record: dict[str, Any] = {
+                "action": action,
+                "call": self._calls,
+                "retry": attempt,
+                "timestamp": datetime.now(timezone.utc).isoformat(),
+                "provider": "claude_cli",
+                "requested_model": self.config.model,
+                "prompt_version": PROMPT_VERSION,
+                "prompt_sha256": hashlib.sha256(prompt.encode()).hexdigest(),
+                "request": {"system": prompt, "user": user, "schema": schema},
+            }
+            path = self.artifact_dir / f"{self._calls:04d}-{action}.json"
+            started = time.monotonic()
+            limited = False
+            try:
+                remaining = _remaining_seconds(self.deadline)
+                timeout = (
+                    min(self.config.timeout_seconds, remaining)
+                    if remaining is not None
+                    else self.config.timeout_seconds
+                )
+                try:
+                    proc = self._run(
+                        command,
+                        input=user,
+                        capture_output=True,
+                        text=True,
+                        timeout=timeout,
+                        cwd=self._cwd,
+                    )
+                except Exception as exc:  # timeout or missing executable
+                    self._unknown_usage_calls += 1
+                    record["error"] = f"{type(exc).__name__}: {exc}"
+                    raise LLMError("Falha ao executar o Claude Code.") from exc
+                record["returncode"] = proc.returncode
+                record["stderr"] = (proc.stderr or "")[-4000:]
+                try:
+                    data = json.loads(proc.stdout)
+                except ValueError:
+                    data = {"non_json_body": (proc.stdout or "")[-20000:]}
+                record["response"] = data
+                blob = json.dumps(data, ensure_ascii=False).lower() + (proc.stderr or "").lower()
+                usage = data.get("usage") if isinstance(data, dict) else None
+                if isinstance(usage, dict):
+                    self._input += int(usage.get("input_tokens") or 0)
+                    self._output += int(usage.get("output_tokens") or 0)
+                    self._cache_read += int(usage.get("cache_read_input_tokens") or 0)
+                    self._cache_write += int(usage.get("cache_creation_input_tokens") or 0)
+                    self._list_cost += float(data.get("total_cost_usd") or 0)
+                    for name in data.get("modelUsage") or {}:
+                        self._models[name] = self._models.get(name, 0) + 1
+                else:
+                    self._unknown_usage_calls += 1
+                if proc.returncode != 0 or not isinstance(data, dict) or data.get("is_error"):
+                    limited = any(marker in blob for marker in _LIMIT_MARKERS)
+                    raise LLMError("Claude Code retornou erro; consulte o artefato.")
+                result_data = data.get("structured_output")
+                try:
+                    if result_data is None:
+                        result = contract.model_validate_json(data.get("result") or "")
+                    else:
+                        result = contract.model_validate(result_data)
+                except (ValidationError, ValueError) as exc:
+                    raise LLMContractError(
+                        "Saída LLM viola o contrato JSON; proposta não aplicada."
+                    ) from exc
+                if isinstance(result, PatchProposal):
+                    _validate_patch_context(result, context)
+                record["validated"] = result.model_dump(mode="json")
+                return result
+            except LLMError as exc:
+                record["error"] = record.get("error") or str(exc)
+                if limited and paused_here < self.config.max_pause_seconds:
+                    record["paused_for_usage_limit"] = True
+                elif isinstance(exc, LLMContractError) or attempt >= self.config.retries:
+                    raise
+            finally:
+                record["duration_seconds"] = time.monotonic() - started
+                self._latency += record["duration_seconds"]
+                record["usage_after_call"] = self.usage
+                path.write_text(json.dumps(record, ensure_ascii=False, indent=2), encoding="utf-8")
+            if limited:
+                # Pausa por limite da assinatura: não conta como retentativa nem como chamada.
+                self._calls_by_action[action] -= 1
+                time.sleep(self.config.pause_step_seconds)
+                paused_here += self.config.pause_step_seconds
+                self._paused += self.config.pause_step_seconds
+                continue
+            attempt += 1
+            time.sleep(min(2**attempt, 8))
+
+
+def make_llm(config: LLMConfig, artifact_dir: Path) -> "StructuredLLM | MockLLM | ClaudeCLILLM":
+    if config.provider == "mock":
+        return MockLLM(config, artifact_dir)
+    if config.provider == "claude_cli":
+        return ClaudeCLILLM(config, artifact_dir)
+    return StructuredLLM(config, artifact_dir)

@@ -172,16 +172,12 @@ class SonarAnalyzer:
                 "properties contém autenticação ou propriedades controladas pela pipeline."
             )
         docker_scanner = (
-            Path(command[0]).stem.lower() == "docker"
-            and len(command) > 1
-            and command[1] == "run"
+            Path(command[0]).stem.lower() == "docker" and len(command) > 1 and command[1] == "run"
         )
         # Scanner 8 requires an absolute path in the scanner's filesystem.
         # Docker configurations mount the repository at /usr/src.
         metadata_path = (
-            "/usr/src/.scannerwork/report-task.txt"
-            if docker_scanner
-            else str(metadata.resolve())
+            "/usr/src/.scannerwork/report-task.txt" if docker_scanner else str(metadata.resolve())
         )
         properties = {
             **self.config.properties,

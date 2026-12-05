@@ -67,7 +67,7 @@ class SonarConfig(Model):
 
 
 class LLMConfig(Model):
-    provider: Literal["openai", "openai_compatible", "mock"] = "openai"
+    provider: Literal["openai", "openai_compatible", "claude_cli", "mock"] = "openai"
     base_url: str = "https://api.openai.com/v1"
     api_key_env: str = "OPENAI_API_KEY"
     model: str = ""
@@ -83,6 +83,11 @@ class LLMConfig(Model):
     input_price_per_million: float | None = Field(default=None, ge=0)
     output_price_per_million: float | None = Field(default=None, ge=0)
     max_context_chars: int = Field(default=40000, ge=1000)
+    # claude_cli: executável do Claude Code em modo não interativo (assinatura do usuário).
+    cli_command: list[str] = Field(default_factory=lambda: ["claude"])
+    # Espera máxima acumulada quando o limite de uso da assinatura é atingido.
+    max_pause_seconds: int = Field(default=6 * 3600, ge=0)
+    pause_step_seconds: int = Field(default=600, ge=1)
 
 
 class ExperimentConfig(Model):

@@ -202,11 +202,18 @@ def doctor(
                     bool(cfg.llm.model) and "PREENCHA" not in cfg.llm.model,
                     cfg.llm.model or "Defina llm.model",
                 )
-                record(
-                    cfg.llm.api_key_env,
-                    bool(os.environ.get(cfg.llm.api_key_env)),
-                    "Presença verificada; valor não exibido",
-                )
+                if cfg.llm.provider == "claude_cli":
+                    record(
+                        "Claude Code",
+                        shutil.which(cfg.llm.cli_command[0]) is not None,
+                        " ".join(cfg.llm.cli_command),
+                    )
+                else:
+                    record(
+                        cfg.llm.api_key_env,
+                        bool(os.environ.get(cfg.llm.api_key_env)),
+                        "Presença verificada; valor não exibido",
+                    )
             if cfg.sonar.backend != "mock":
                 record(
                     cfg.sonar.token_env,
