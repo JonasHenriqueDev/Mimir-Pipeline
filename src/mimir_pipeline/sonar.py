@@ -171,16 +171,28 @@ class SonarAnalyzer:
             raise SonarError(
                 "properties contém autenticação ou propriedades controladas pela pipeline."
             )
+        docker_scanner = (
+            Path(command[0]).stem.lower() == "docker"
+            and len(command) > 1
+            and command[1] == "run"
+        )
+        # Scanner 8 requires an absolute path in the scanner's filesystem.
+        # Docker configurations mount the repository at /usr/src.
+        metadata_path = (
+            "/usr/src/.scannerwork/report-task.txt"
+            if docker_scanner
+            else str(metadata.resolve())
+        )
         properties = {
             **self.config.properties,
             "sonar.projectKey": self.project_key,
             "sonar.host.url": scanner_url,
-            "sonar.scanner.metadataFilePath": ".scannerwork/report-task.txt",
+            "sonar.scanner.metadataFilePath": metadata_path,
         }
         command.extend(f"-D{key}={value}" for key, value in properties.items())
         container_name = None
         # A timed-out docker client does not necessarily stop its container.
-        if Path(command[0]).stem.lower() == "docker" and len(command) > 1 and command[1] == "run":
+        if docker_scanner:
             if any(arg == "--name" or arg.startswith("--name=") for arg in command):
                 raise SonarError(
                     "A pipeline atribui o nome do contêiner do scanner; retire --name."

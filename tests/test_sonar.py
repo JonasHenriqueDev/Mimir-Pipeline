@@ -235,13 +235,15 @@ def test_scanner_token_is_env_only_and_redacted(analyzer, tmp_path, monkeypatch)
     analyzer.config.scanner_url = "http://sonarqube:9000"
     script = tmp_path / "fake_scanner.py"
     script.write_text(
-        "import os, pathlib\n"
+        "import os, pathlib, sys\n"
         "print(os.environ['SONAR_TOKEN'])\n"
         "assert 'OPENAI_API_KEY' not in os.environ\n"
         "assert 'AWS_SECRET_ACCESS_KEY' not in os.environ\n"
         "assert os.environ['SONAR_HOST_URL'] == 'http://sonarqube:9000'\n"
-        "pathlib.Path('.scannerwork').mkdir(exist_ok=True)\n"
-        "pathlib.Path('.scannerwork/report-task.txt').write_text('projectKey=unit-key\\nceTaskId=new-task\\n')\n",
+        "report = pathlib.Path(next(a.split('=', 1)[1] for a in sys.argv if a.startswith('-Dsonar.scanner.metadataFilePath=')))\n"
+        "assert report.is_absolute(), 'Scanner requires absolute metadata path'\n"
+        "report.parent.mkdir(exist_ok=True)\n"
+        "report.write_text('projectKey=unit-key\\nceTaskId=new-task\\n')\n",
         encoding="utf-8",
     )
     analyzer.config.scanner_command = [sys.executable, str(script)]
