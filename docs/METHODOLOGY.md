@@ -23,7 +23,7 @@ Cada execução reconstrói a referência, roda testes e faz análise inicial. U
 
 Na condição filtrada, o modelo classifica o apontamento. `false_positive` é registrado e evita a correção daquele apontamento no estado de código observado; `pertinent` e `inconclusive` seguem para proposta. Na condição sem filtro, todos os apontamentos elegíveis seguem diretamente para proposta. Ambas usam o mesmo contrato de correção e a mesma política de aceitação.
 
-Os limites de chamadas e de custo são aplicados por execução e incluem a classificação. Isso mede o efeito da filtragem sob orçamento total equivalente; não equivale a conceder o mesmo número de propostas de correção a cada condição. Documente essa escolha no TCC. A igualdade de valores máximos não implica igualdade do consumo efetivo.
+Os orçamentos de correção e de filtragem são separados. `experiment.max_attempts` e `llm.max_calls` limitam apenas as tentativas e chamadas de correção, de modo que as condições A e B recebem o mesmo número máximo de propostas de correção. As classificações da condição B têm limite próprio (`llm.max_classify_calls`) e os apontamentos descartados pelo filtro não consomem o orçamento de correção. O custo adicional da filtragem é reportado à parte (chamadas e tokens de classificação). A igualdade de valores máximos não implica igualdade do consumo efetivo.
 
 O processo para por limites, ausência de candidatos elegíveis ou ausência de progresso. `completed` significa encerramento controlado, que pode ocorrer com apontamentos restantes. Sempre apresentar `stop_reason` junto aos resultados.
 
@@ -80,4 +80,4 @@ Diferença positiva na redução líquida favorece a filtragem; diferenças nega
 - Build, cache de dependências, disponibilidade de rede e desempenho da máquina influenciam o tempo. O custo é uma estimativa, sem reconstrução completa do faturamento.
 - A demonstração usa regras e respostas determinísticas feitas para verificar o fluxo. Seus dados nunca devem entrar nas tabelas de eficácia do TCC.
 
-O [documento do TCC](https://docs.google.com/document/d/1Jic8G9G6ERIs0A_Zf7d8kSdqttlXZe8LdfLWmmBSdnk/edit) é a referência do projeto; o protocolo final e suas alterações devem ser registrados pelo pesquisador.
+O [documento do TCC](https://docs.google.com/document/d/1SlvpzheOaJsAUE5HDeuUXGDCHDU1tYPckySmUy0dXC0/edit) é a referência do projeto; o protocolo final e suas alterações devem ser registrados pelo pesquisador.

@@ -104,6 +104,9 @@ class ExperimentConfig(Model):
     max_patch_chars: int = Field(default=20000, ge=1)
     max_files_per_patch: int = Field(default=3, ge=1)
     repetitions: int = Field(default=1, ge=1)
+    # Permite executar as repetições em experimentos separados (ex.: repetição 2 de todos os
+    # projetos após a repetição 1), preservando a numeração.
+    first_repetition: int = Field(default=1, ge=1)
     seed: int = 42
     reject_new_issues: bool = True
 

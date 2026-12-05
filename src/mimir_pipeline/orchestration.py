@@ -392,7 +392,8 @@ def execute(
     workspace = Workspace(source, directory / "workspace", base_commit)
     order = []
     rng = random.Random(config.experiment.seed)
-    for repetition in range(1, config.experiment.repetitions + 1):
+    first = config.experiment.first_repetition
+    for repetition in range(first, first + config.experiment.repetitions):
         arms = list(conditions)
         rng.shuffle(arms)
         order.extend((repetition, arm) for arm in arms)
