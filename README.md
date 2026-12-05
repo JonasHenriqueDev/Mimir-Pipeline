@@ -2,6 +2,11 @@
 
 Aplicação Python para comparar correções de apontamentos de manutenibilidade do SonarQube com e sem filtragem por LLM. Cada condição parte do mesmo commit, propõe alterações em cópias Git isoladas, executa build e testes e aceita apenas propostas aprovadas pela política de reanálise.
 
+## Telas
+
+![Relatório HTML gerado pelo comando `demo` (dados simulados)](docs/screenshots/mimir-relatorio.webp)
+*Relatório HTML gerado pelo comando `demo` (dados simulados)*
+
 ## Início rápido no Windows
 
 Pré-requisitos da demonstração: Python 3.11 ou superior e Git. Execute no PowerShell:
