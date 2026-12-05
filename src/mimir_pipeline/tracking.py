@@ -17,11 +17,14 @@ class IssueTracker:
 
     def __init__(self):
         self.identities: dict[str, tuple[str, str, str]] = {}
+        # Assinatura sem a linha (que se desloca com edições) -> identidades já vistas.
+        self.by_signature: dict[tuple, list[str]] = {}
         self.baseline_registered = False
         self.sequence = 0
 
     def register(self, snapshot: Snapshot) -> Snapshot:
         occurrences: Counter = Counter()
+        assigned: set[str] = set()
         keys = [issue.key for issue in snapshot.issues]
         if len(keys) != len(set(keys)):
             raise ValueError("Snapshot contém chaves de apontamento duplicadas")
@@ -35,6 +38,25 @@ class IssueTracker:
                 if issue.rule != rule or issue.path != path:
                     raise ValueError("O scanner reutilizou uma chave para outra regra ou arquivo")
                 issue.tracking_id = identity
+                assigned.add(identity)
+        for issue in sorted(
+            snapshot.issues,
+            key=lambda item: (item.rule, item.path, item.line, item.message, item.anchor, item.key),
+        ):
+            if issue.key in self.identities:
+                continue
+            # O SonarQube pode atribuir chave nova a um apontamento inalterado que reaparece
+            # (por exemplo, após a análise de uma tentativa rejeitada no mesmo projeto).
+            # Reaproveita a identidade de mesma regra, arquivo, mensagem e trecho de código,
+            # ausente do snapshot atual; sem correspondência, o apontamento é tratado como novo.
+            loose = (issue.rule, issue.path, issue.message, issue.anchor)
+            reuse = next(
+                (i for i in self.by_signature.get(loose, []) if i not in assigned), None
+            )
+            if reuse is not None:
+                issue.tracking_id = reuse
+                assigned.add(reuse)
+                self.identities[issue.key] = (reuse, issue.rule, issue.path)
                 continue
             signature = (issue.rule, issue.path, issue.line, issue.message, issue.anchor)
             occurrence = occurrences[signature]
@@ -47,6 +69,8 @@ class IssueTracker:
                 self.sequence += 1
                 identity = f"new:{self.sequence}:{digest}"
             issue.tracking_id = identity
+            assigned.add(identity)
             self.identities[issue.key] = (identity, issue.rule, issue.path)
+            self.by_signature.setdefault(loose, []).append(identity)
         self.baseline_registered = True
         return snapshot

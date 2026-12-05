@@ -38,12 +38,13 @@ def test_changed_anchor_does_not_erase_an_unresolved_diagnostic():
     assert baseline.issues[0].identity == after.issues[0].identity
 
 
-def test_new_key_at_identical_location_is_not_credited_as_baseline():
+def test_new_key_at_identical_location_keeps_identity_and_is_not_a_repair():
+    # Chave nova para o mesmo diagnóstico (regra, arquivo, mensagem, trecho): a identidade
+    # é mantida, logo o alvo não é creditado como resolvido nem contado como novo.
     tracker = IssueTracker()
     baseline = tracker.register(Snapshot(issues=[issue("a")]))
     after = tracker.register(Snapshot(issues=[issue("new-key")]))
-    assert baseline.issues[0].identity != after.issues[0].identity
-    assert after.issues[0].identity.startswith("new:")
+    assert baseline.issues[0].identity == after.issues[0].identity
 
 
 def test_reopened_diagnostic_restores_original_identity():
@@ -64,3 +65,18 @@ def test_same_line_different_messages_are_independent():
 def test_duplicate_server_keys_rejected():
     with pytest.raises(ValueError, match="duplicadas"):
         IssueTracker().register(Snapshot(issues=[issue("a"), issue("a")]))
+
+
+def test_rekeyed_unchanged_issue_keeps_identity_after_line_shift():
+    from mimir_pipeline.models import Issue, Snapshot
+    from mimir_pipeline.tracking import IssueTracker
+
+    def issue(key, line):
+        return Issue(key=key, rule="r", path="a.py", line=line, message="m", anchor="x = 1")
+
+    tracker = IssueTracker()
+    base = tracker.register(Snapshot(issues=[issue("k1", 10)]))
+    rekeyed = tracker.register(Snapshot(issues=[issue("k2", 12)]))
+    assert rekeyed.issues[0].tracking_id == base.issues[0].tracking_id
+    both = tracker.register(Snapshot(issues=[issue("k2", 12), issue("k3", 20)]))
+    assert both.issues[1].tracking_id.startswith("new:")
