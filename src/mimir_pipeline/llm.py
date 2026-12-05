@@ -46,6 +46,17 @@ class LLMError(RuntimeError):
     """Provider, output-contract or refusal failure; never an accepted correction."""
 
 
+def _check_call_budget(config: LLMConfig, used: dict[str, int], action: str) -> None:
+    """Correção e filtragem têm limites independentes (inclui retentativas)."""
+    if action == "classify":
+        limit = config.max_classify_calls
+        if limit is not None and used.get("classify", 0) >= limit:
+            raise BudgetExceeded("Limite de chamadas de classificação atingido.")
+        return
+    if used.get(action, 0) >= config.max_calls:
+        raise BudgetExceeded("Limite de chamadas LLM de correção atingido (inclui retentativas).")
+
+
 class BudgetExceeded(LLMError):
     """Configured call count, time or conservative estimated cost was exhausted."""
 
@@ -100,6 +111,7 @@ class StructuredLLM:
             follow_redirects=False,
         )
         self._calls = 0
+        self._calls_by_action: dict[str, int] = {}
         self._input = 0
         self._output = 0
         self._known_cost = 0.0
@@ -120,6 +132,7 @@ class StructuredLLM:
             "model": self.config.model,
             "prompt_version": PROMPT_VERSION,
             "calls": self._calls,
+            "calls_by_action": dict(self._calls_by_action),
             "input_tokens": self._input if not self._unknown_usage_calls else None,
             "output_tokens": self._output if not self._unknown_usage_calls else None,
             "total_tokens": self._input + self._output if not self._unknown_usage_calls else None,
@@ -153,10 +166,9 @@ class StructuredLLM:
             return redact_text(value, self._secrets)
         return value
 
-    def _preflight(self, payload: dict) -> float:
+    def _preflight(self, payload: dict, action: str = "propose") -> float:
         _remaining_seconds(self.deadline)
-        if self._calls >= self.config.max_calls:
-            raise BudgetExceeded("Limite de chamadas LLM atingido (inclui retentativas).")
+        _check_call_budget(self.config, self._calls_by_action, action)
         if self.config.max_cost_usd is None:
             return 0.0
         # Deliberately conservative: at most one token per UTF-8 byte plus schema/
@@ -238,8 +250,9 @@ class StructuredLLM:
         if self.config.temperature is not None:
             payload["temperature"] = self.config.temperature
         for retry in range(self.config.retries + 1):
-            reservation = self._preflight(payload)
+            reservation = self._preflight(payload, action)
             self._calls += 1
+            self._calls_by_action[action] = self._calls_by_action.get(action, 0) + 1
             self._reserved_cost += reservation
             record: dict[str, Any] = {
                 "action": action,
@@ -381,6 +394,7 @@ class MockLLM:
         self.artifact_dir = artifact_dir
         artifact_dir.mkdir(parents=True, exist_ok=True)
         self._calls = 0
+        self._calls_by_action: dict[str, int] = {}
         self.deadline: float | None = None
 
     @property
@@ -389,6 +403,7 @@ class MockLLM:
             "provider": "mock",
             "model": "deterministic-demo-v1",
             "calls": self._calls,
+            "calls_by_action": dict(self._calls_by_action),
             "input_tokens": None,
             "output_tokens": None,
             "total_tokens": None,
@@ -400,9 +415,9 @@ class MockLLM:
 
     def _record(self, action: str, issue: Issue, context: dict, result: T) -> T:
         _remaining_seconds(self.deadline)
-        if self._calls >= self.config.max_calls:
-            raise BudgetExceeded("Limite de chamadas simuladas atingido.")
+        _check_call_budget(self.config, self._calls_by_action, action)
         self._calls += 1
+        self._calls_by_action[action] = self._calls_by_action.get(action, 0) + 1
         record = {
             "simulated": True,
             "action": action,

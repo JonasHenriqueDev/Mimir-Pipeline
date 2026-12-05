@@ -76,6 +76,9 @@ class LLMConfig(Model):
     timeout_seconds: int = Field(default=120, ge=1)
     retries: int = Field(default=2, ge=0, le=5)
     max_calls: int = Field(default=30, ge=1)
+    # Orçamento separado para a filtragem: max_calls limita apenas as propostas de correção,
+    # de modo que as condições A e B recebam o mesmo número máximo de chamadas de correção.
+    max_classify_calls: int | None = Field(default=None, ge=1)
     max_cost_usd: float | None = Field(default=None, gt=0)
     input_price_per_million: float | None = Field(default=None, ge=0)
     output_price_per_million: float | None = Field(default=None, ge=0)

@@ -92,12 +92,14 @@ def test_llm_error_is_distinguished_from_infrastructure(tmp_path, monkeypatch):
 def test_call_budget_stops_without_applying_an_unvalidated_patch(tmp_path):
     config = create_demo(tmp_path)
     config.llm.max_calls = 1
+    config.llm.max_classify_calls = 1
     result_dir = execute(config, ["filtered"], progress=lambda _: None)
     result = load_run_results(result_dir)[0]
     assert result.status == "completed"
     assert result.stop_reason == "llm_budget"
-    assert len(result.final.issues) == 2
-    assert all(attempt.status != "accepted" for attempt in result.attempts)
+    assert result.attempts[-1].status == "llm_error"
+    assert sum(attempt.status == "accepted" for attempt in result.attempts) <= 1
+    assert len(result.final.issues) >= 1
 
 
 def test_new_issue_rejects_candidate_and_keeps_accepted_baseline(tmp_path, monkeypatch):
@@ -163,3 +165,14 @@ def test_ineligible_files_do_not_consume_llm_calls(tmp_path):
     assert result.stop_reason == "no_eligible_issues"
     assert result.llm_usage["calls"] == 0
     assert len(result.final.issues) == 2
+
+
+def test_filtered_discards_do_not_consume_fix_attempts(tmp_path):
+    config = create_demo(tmp_path)
+    config.experiment.max_attempts = 1
+    result_dir = execute(config, progress=lambda _: None)
+    for result in load_run_results(result_dir):
+        fixes = [a for a in result.attempts if a.status != "filtered"]
+        assert len(fixes) <= 1
+        if result.condition == "filtered":
+            assert result.llm_usage["calls_by_action"].get("propose", 0) <= 1

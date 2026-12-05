@@ -131,7 +131,7 @@ def test_hard_call_limit_includes_retries(tmp_path, monkeypatch, target, context
 
     llm = client(tmp_path, monkeypatch, handler, max_calls=2, retries=5)
     with pytest.raises(BudgetExceeded):
-        llm.classify(target, context)
+        llm.propose(target, context)
     assert len(calls) == 2
     assert llm.usage["input_tokens"] is None
     assert llm.usage["unknown_usage_calls"] == 2
@@ -238,7 +238,7 @@ def test_missing_usage_stays_unknown(tmp_path, monkeypatch, target, context):
 
 
 def test_mock_removes_exact_line_and_classifies_dynamic(tmp_path, target, context):
-    llm = make_llm(LLMConfig(provider="mock", max_calls=3), tmp_path)
+    llm = make_llm(LLMConfig(provider="mock", max_calls=2), tmp_path)
     assert isinstance(llm, MockLLM)
     assert llm.propose(target, context).edits[0].old_text == "    unused = 1  # DEMO_UNUSED\n"
     context["files"]["module.py"] = (
@@ -462,3 +462,15 @@ def test_invalid_usage_does_not_become_zero(tmp_path, monkeypatch, target, conte
     assert llm.usage["total_tokens"] is None
     assert llm.usage["unknown_usage_calls"] == 1
     llm.close()
+
+
+def test_classification_budget_is_separate_from_fix_budget(tmp_path, target, context):
+    llm = make_llm(LLMConfig(provider="mock", max_calls=1, max_classify_calls=2), tmp_path)
+    llm.classify(target, context)
+    llm.classify(target, context)
+    with pytest.raises(BudgetExceeded):
+        llm.classify(target, context)
+    llm.propose(target, context)
+    with pytest.raises(BudgetExceeded):
+        llm.propose(target, context)
+    assert llm.usage["calls_by_action"] == {"classify": 2, "propose": 1}

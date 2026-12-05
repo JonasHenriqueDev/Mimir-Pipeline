@@ -214,7 +214,12 @@ def run_condition(
                     continue
                 if attempts_per_issue[issue.identity] >= config.experiment.max_attempts_per_issue:
                     continue
-                if len(result.attempts) >= config.experiment.max_attempts:
+                # max_attempts limita tentativas de correção; descartes do filtro não consomem
+                # esse orçamento, para que A e B tenham o mesmo número máximo de correções.
+                if (
+                    sum(item.status != "filtered" for item in result.attempts)
+                    >= config.experiment.max_attempts
+                ):
                     result.stop_reason = "max_attempts"
                     stop = True
                     break
