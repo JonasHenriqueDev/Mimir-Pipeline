@@ -15,7 +15,7 @@ ChromeDevTools/chrome-devtools-mcp		excluído	Build falhou: depende do submódul
 pmndrs/zustand	e76346b36c1e29e4de747996748fda3b22cda6d9	incluído	Instalação, verificação de tipos (tsc) e 289 testes aprovados sem rede (10 s).
 slab/quill		excluído	Sem script de teste na raiz (monorepo); os testes do pacote exigem navegador.
 mifi/lossless-cut	a30b05393768002f52a14b02fa8da374471c25a0	incluído	Instalação, verificação de tipos (tsc --build) e testes Vitest aprovados sem rede.
-Crosstalk-Solutions/project-nomad		excluído	Exclusão documental: o script de teste da raiz apenas encerra com erro ("no test specified"); sem verificações funcionais configuradas.
+Crosstalk-Solutions/project-nomad		não necessário	Posição posterior à terceira inclusão de TypeScript; além disso, o script de teste da raiz apenas encerra com erro ("no test specified"); sem verificações funcionais configuradas.
 react-hook-form/react-hook-form		não necessário	Executado na triagem (2.015 testes aprovados); posição posterior à terceira inclusão de TypeScript.
 hexojs/hexo		não necessário	Executado na triagem (testes aprovados); posição posterior à terceira inclusão de TypeScript.
 brettwooldridge/HikariCP		excluído	Suíte sem rede com erros: PostgresTest exige Docker/Testcontainers no ambiente de teste; duração de 293 s.

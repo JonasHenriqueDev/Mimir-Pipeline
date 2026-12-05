@@ -1110,7 +1110,7 @@ TypeScript,108,reactive-resume/reactive-resume,https://github.com/reactive-resum
 TypeScript,109,payloadcms/payload,https://github.com/payloadcms/payload,46141,251647,MIT,2026-12-05,,,metadados,excluído,tamanho > 50 MB,
 TypeScript,110,THU-MAIC/OpenMAIC,https://github.com/THU-MAIC/OpenMAIC,45768,272432,MIT,2026-12-05,,,metadados,excluído,tamanho > 50 MB,
 TypeScript,111,jestjs/jest,https://github.com/jestjs/jest,45489,324243,MIT,2026-12-05,,,metadados,excluído,tamanho > 50 MB,
-TypeScript,112,Crosstalk-Solutions/project-nomad,https://github.com/Crosstalk-Solutions/project-nomad,44955,15315,Apache-2.0,2026-12-04,535,77,triagem por execução,excluído,"Exclusão documental: o script de teste da raiz apenas encerra com erro (""no test specified""); sem verificações funcionais configuradas.",
+TypeScript,112,Crosstalk-Solutions/project-nomad,https://github.com/Crosstalk-Solutions/project-nomad,44955,15315,Apache-2.0,2026-12-04,535,77,triagem por execução,não necessário,"Posição posterior à terceira inclusão de TypeScript; além disso, o script de teste da raiz apenas encerra com erro (""no test specified""); sem verificações funcionais configuradas.",
 TypeScript,113,react-hook-form/react-hook-form,https://github.com/react-hook-form/react-hook-form,44935,33498,MIT,2026-12-05,431,172,triagem por execução,não necessário,Executado na triagem (2.015 testes aprovados); posição posterior à terceira inclusão de TypeScript.,
 TypeScript,114,AykutSarac/jsoncrack.com,https://github.com/AykutSarac/jsoncrack.com,44696,42058,Apache-2.0,2026-11-25,101,3,estrutura do repositório,excluído,monorepo,
 TypeScript,115,colinhacks/zod,https://github.com/colinhacks/zod,44619,27306,MIT,2026-12-02,513,205,estrutura do repositório,excluído,monorepo,
